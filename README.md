@@ -11,6 +11,9 @@ high-frame-rate previews; for final renders use RIFE or FILM. Numbers below.
 
 Not affiliated with or endorsed by AMD. This is not the AFMF feature of AMD's graphics driver.
 
+> **Developed heavily with AI.** The code, documentation and benchmarks in this repository were largely produced with
+> AI assistance. Review the code before relying on it.
+
 ## Requirements
 - Linux, and an AMD GPU with the RADV Vulkan driver. **Tested only on Strix Halo (Radeon 8060S), Ubuntu 24.04, Mesa 25.2.8.**
 - A working ComfyUI (the node uses its `torch` and `numpy`).
@@ -23,7 +26,7 @@ sudo apt install git build-essential python3 libvulkan-dev glslang-tools libvulk
 ## Install
 ```sh
 cd ComfyUI/custom_nodes
-git clone <URL of this repository> ComfyUI-AFMF-VFI
+git clone https://github.com/spyn/ComfyUI-AFMF-VFI.git
 ./ComfyUI-AFMF-VFI/install.sh        # downloads a pinned afmf-linux commit and compiles libafmfnode.so
 ```
 Restart ComfyUI. Check with `vulkaninfo --summary` that your GPU is listed with driver `radv`.
