@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 *.so
 benchmarks/results/
+ffxvk_benchmark_results.json

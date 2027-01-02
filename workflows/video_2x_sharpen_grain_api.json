@@ -1,0 +1,9 @@
+{
+  "1": {"class_type": "LoadVideo", "inputs": {"file": "input.mp4"}},
+  "2": {"class_type": "GetVideoComponents", "inputs": {"video": ["1", 0]}},
+  "3": {"class_type": "FFXVK_AFMF_VFI", "inputs": {"images": ["2", 0], "multiplier": 2, "performance_mode": "auto", "search_mode": "auto", "fast_motion_response": "blend", "hud_detect": false, "device_index": -1}},
+  "4": {"class_type": "FFXVK_Sharpen", "inputs": {"images": ["3", 0], "method": "CAS", "sharpness": 0.3, "device_index": -1}},
+  "5": {"class_type": "FFXVK_LensFX", "inputs": {"images": ["4", 0], "grain_amount": 0.15, "grain_scale": 2.0, "seed": 0, "animate_grain": true, "chrom_ab": 0.0, "vignette": 0.0, "device_index": -1}},
+  "6": {"class_type": "CreateVideo", "inputs": {"images": ["5", 0], "audio": ["2", 1], "fps": 48}},
+  "7": {"class_type": "SaveVideo", "inputs": {"video": ["6", 0], "filename_prefix": "video/afmf_2x_finish", "format": "auto", "codec": "auto"}}
+}

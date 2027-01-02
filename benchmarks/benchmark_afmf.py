@@ -82,9 +82,9 @@ def load_method(method):
         mod = importlib.util.module_from_spec(spec)
         sys.modules["afmfpkg"] = mod
         spec.loader.exec_module(mod)
-        node = mod.NODE_CLASS_MAPPINGS["AfmfOpticalFlowVFI"]()
+        node = mod.NODE_CLASS_MAPPINGS["FFXVK_AFMF_VFI"]()
         # node defaults
-        return (lambda x, m: node.interpolate(x, m, "auto", "auto", "blend", False, -1)[0]), {
+        return (lambda x, m: node.run(x, m, "auto", "auto", "blend", False, -1)[0]), {
             "backend": "Vulkan compute (RADV)", "settings": "performance=auto search=auto fast_motion=blend hud=off"}
     sys.path.insert(0, COMFY)
     import folder_paths

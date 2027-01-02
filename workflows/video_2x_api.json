@@ -1,7 +1,7 @@
 {
   "1": {"class_type": "LoadVideo", "inputs": {"file": "input.mp4"}},
   "2": {"class_type": "GetVideoComponents", "inputs": {"video": ["1", 0]}},
-  "3": {"class_type": "AfmfOpticalFlowVFI", "inputs": {"images": ["2", 0], "multiplier": 2, "performance_mode": "auto", "search_mode": "auto", "fast_motion_response": "blend", "hud_detect": false, "device_index": -1}},
+  "3": {"class_type": "FFXVK_AFMF_VFI", "inputs": {"images": ["2", 0], "multiplier": 2, "performance_mode": "auto", "search_mode": "auto", "fast_motion_response": "blend", "hud_detect": false, "device_index": -1}},
   "4": {"class_type": "CreateVideo", "inputs": {"images": ["3", 0], "audio": ["2", 1], "fps": 48}},
   "5": {"class_type": "SaveVideo", "inputs": {"video": ["4", 0], "filename_prefix": "video/afmf_2x", "format": "auto", "codec": "auto"}}
 }

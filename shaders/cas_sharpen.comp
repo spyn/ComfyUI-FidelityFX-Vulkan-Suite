@@ -1,0 +1,45 @@
+// FidelityFX CAS (sharpen only) wrapper. Algorithm: AMD FidelityFX SDK 1.1.4, MIT License,
+// Copyright (C) 2024 Advanced Micro Devices, Inc. Wrapper: GPL-3.0-only.
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_samplerless_texture_functions : require
+
+#define FFX_GPU 1
+#define FFX_GLSL 1
+#define FFX_HALF 0
+#define FFX_CAS_OPTION_SHARPEN_ONLY 1
+
+#include "ffx_core.h"
+
+layout(set = 0, binding = 0) uniform texture2D u_in;
+layout(set = 0, binding = 1, rgba32f) uniform image2D u_out;
+layout(push_constant) uniform PushParams { float sharpness; } pc;
+
+uvec4 g_c0;
+uvec4 g_c1;
+
+uvec4 Const0() { return g_c0; }
+uvec4 Const1() { return g_c1; }
+
+vec3 casLoad(FfxInt32x2 pos) {
+    ivec2 lim = textureSize(u_in, 0) - ivec2(1);
+    return texelFetch(u_in, clamp(pos, ivec2(0), lim), 0).rgb;
+}
+
+void casInput(inout FfxFloat32 r, inout FfxFloat32 g, inout FfxFloat32 b) {}
+void casOutput(inout FfxFloat32 r, inout FfxFloat32 g, inout FfxFloat32 b) {}
+
+void casStoreOutput(FfxInt32x2 pos, vec4 col) {
+    if (all(greaterThanEqual(pos, ivec2(0))) && all(lessThan(pos, imageSize(u_out))))
+        imageStore(u_out, pos, col);
+}
+
+#include "cas/ffx_cas_sharpen.h"
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+void main() {
+    ffxCasSetup(g_c0, g_c1, pc.sharpness,
+                float(textureSize(u_in, 0).x), float(textureSize(u_in, 0).y),
+                float(imageSize(u_out).x), float(imageSize(u_out).y));
+    Sharpen(gl_LocalInvocationID, gl_WorkGroupID, gl_GlobalInvocationID);
+}

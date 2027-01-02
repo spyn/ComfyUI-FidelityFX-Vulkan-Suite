@@ -1,27 +1,51 @@
 # Benchmarks
 
+Strix Halo APU (Radeon 8060S, unified memory): Ubuntu 24.04 container, Mesa 25.2.8 RADV, torch 2.16 nightly (ROCm 10.3),
+ComfyUI commit 8b0f10715. Measured 2027-01-02.
+
+## All nodes
+16 frames of 512x512 as a normal CPU `IMAGE` batch, 1 warm-up and 5 timed runs (`benchmarks/benchmark_nodes.py`). Times
+are whole node calls, including conversion and any PyTorch work.
+
+| Node | Case | Median ms (16 frames in) | Frames out / s | RSS delta of first run MB |
+|---|---|---|---|---|
+| `FFXVK_AFMF_VFI` | 2x | 28 | 1099 | 162 |
+| `FFXVK_TargetFPS` | 24->30 | 22 | 898 | 0 |
+| `FFXVK_OpticalFlowMask` | quality | 35 | 461 | 4 |
+| `FFXVK_SceneCutDetect` |  | 16 | 1004 | 0 |
+| `FFXVK_TemporalDeflicker` |  | 52 | 310 | 2 |
+| `FFXVK_Sharpen` | CAS | 18 | 868 | 0 |
+| `FFXVK_Sharpen` | RCAS | 22 | 731 | 0 |
+| `FFXVK_FSR1Upscale` | 512->1024 | 39 | 407 | 0 |
+| `FFXVK_LensFX` | grain+CA+vignette | 22 | 726 | 0 |
+| `FFXVK_DepthOfField` | max_blur 24 | 45 | 354 | -30 |
+
+RSS changes are noisy (the allocator returns memory between runs). Vulkan memory is not in these figures.
+
+## Frame interpolation against RIFE and FILM
 Measured 2027-01-02 on a Strix Halo APU (Radeon 8060S, unified memory): Ubuntu 24.04 container, Mesa 25.2.8 RADV,
 torch 2.16 nightly (ROCm 10.3), ComfyUI commit 8b0f10715. RIFE `rife_v4.26` and FILM `film_net_fp16` from
 [Comfy-Org/Frame-Interpolation](https://huggingface.co/Comfy-Org/Frame-Interpolation), run with ComfyUI's built-in
 `FrameInterpolate` node in fp16.
 
-## Method
+### Method
 - One process per method and case, sequential, no other GPU jobs queued. 1 warm-up and 5 timed runs,
   `torch.cuda.synchronize()` around each call.
 - Synthetic: an analytic textured scene moving 6.4 x 2.1 px per ground-truth frame; every other (2x) or three of four
   (4x) frames withheld.
 - Real: one 33-frame 832x480 clip from Wan 2.2 TI2V 5B (panning camera, railings, cyclist). For "holdout" the odd frames
   are withheld. It is a single, hard clip.
-- AFMF times are with the `HOST_CACHED` readback. RIFE and FILM were timed in the same session, before that change.
+- AFMF times are with the `HOST_CACHED` readback, from the previous single-node release (same output, bit for bit;
+  this release measures the same or faster: 60 ms for the 832x480 2x case). RIFE and FILM were timed in the same session, before that change.
 - GPU memory is the system-wide amdgpu GTT + VRAM counter, sampled every 5 ms. "Torch peak" does not see Vulkan memory.
 - AFMF's lower temporal L1 on the real clip (0.173 against 0.212 for the real frames) is smearing, not smoother motion.
 
-## Reproduce
+### Reproduce
 Put 33 PNG frames of one shot in `benchmarks/results/source/` and the two weight files in
 `ComfyUI/models/frame_interpolation/`, then run `benchmarks/run.sh` with ComfyUI's Python (`PYTHON=...`).
 `benchmarks/check_afmf.py` is a quick correctness check of the node.
 
-## Tables
+### Tables
 | Case | Method | Device/Backend | Input -> Output (NxWxH) | Median ms (min-max) | Out fps | Generated fps | Torch peak alloc / reserved MB | Peak RSS delta MB | GTT+VRAM peak delta MB | Midpoint PSNR dB |
 |---|---|---|---|---|---|---|---|---|---|---|
 | syn2x | RIFE 4.26 (ROCm) | 8060S ROCm | 13x640x640 -> 25x640x640 | 174 (172-176) | 143.4 | 68.8 | 229 / 356 | 439 | 441 | 49.68 |

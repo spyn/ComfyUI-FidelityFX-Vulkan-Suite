@@ -1,0 +1,50 @@
+// FidelityFX Lens wrapper (film grain, chromatic aberration, vignette). Algorithm: AMD FidelityFX
+// SDK 1.1.4, MIT License, Copyright (C) 2024 Advanced Micro Devices, Inc. Wrapper: GPL-3.0-only.
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_samplerless_texture_functions : require
+
+#define FFX_GPU 1
+#define FFX_GLSL 1
+#define FFX_HALF 0
+
+#include "ffx_core.h"
+
+layout(set = 0, binding = 0) uniform texture2D u_in;
+layout(set = 0, binding = 1, rgba32f) uniform image2D u_out;
+layout(set = 0, binding = 1000) uniform sampler s_linear;
+layout(push_constant) uniform PushParams {
+    float grainScale;
+    float grainAmount;
+    uint grainSeed;
+    float vignette;
+    float chromAb;
+} pc;
+
+FfxFloat32 GrainScale() { return pc.grainScale; }
+FfxFloat32 GrainAmount() { return pc.grainAmount; }
+FfxUInt32 GrainSeed() { return pc.grainSeed; }
+FfxUInt32x2 Center() { return FfxUInt32x2(textureSize(u_in, 0) / 2); }
+FfxFloat32 Vignette() { return pc.vignette; }
+FfxFloat32 ChromAb() { return pc.chromAb; }
+
+// AMD normalises by 2 * Center(), which is not the image size when a side is odd, and samples blue
+// at pixel corners. Map back to pixels and sample at texel centres so 0 strength is an exact copy.
+vec3 lensSample(vec2 uv, float offset) {
+    vec2 px = uv * vec2(2u * Center()) + offset;
+    return textureLod(sampler2D(u_in, s_linear), px / vec2(textureSize(u_in, 0)), 0.0).rgb;
+}
+FfxFloat32 FfxLensSampleR(FfxFloat32x2 uv) { return lensSample(uv, 0.0).r; }
+FfxFloat32 FfxLensSampleG(FfxFloat32x2 uv) { return lensSample(uv, 0.0).g; }
+FfxFloat32 FfxLensSampleB(FfxFloat32x2 uv) { return lensSample(uv, 0.5).b; }
+void StoreLensOutput(FfxInt32x2 pos, FfxFloat32x3 color) {
+    if (all(lessThan(pos, imageSize(u_out))))
+        imageStore(u_out, pos, vec4(color, 1.0));
+}
+
+#include "lens/ffx_lens.h"
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+void main() {
+    FfxLens(gl_LocalInvocationID.x, gl_WorkGroupID.xy);
+}

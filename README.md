@@ -1,22 +1,43 @@
-# ComfyUI-AFMF-VFI
+# ComfyUI-FidelityFX-Vulkan-Suite
 
-A ComfyUI node that interpolates video frames with **AMD FidelityFX Optical Flow** in **Vulkan compute**, offscreen
-(no window, swapchain or Vulkan layer). It reuses the frame generation code of
-[afmf-linux](https://github.com/serialexperimentslainnnn/afmf-linux).
+ComfyUI nodes that run **AMD FidelityFX** effects in **Vulkan compute**, offscreen (no window, swapchain or Vulkan
+layer), next to PyTorch on the same GPU. All nodes share one Vulkan context and one library, `libffxvk.so`.
 
-Node: **AFMF Optical Flow Interpolation (Vulkan)**, category `video/interpolation`.
-
-**It is very fast and uses little GPU memory, but its picture quality is clearly below RIFE and FILM.** Good for quick
-high-frame-rate previews; for final renders use RIFE or FILM. Numbers below.
-
-Not affiliated with or endorsed by AMD. This is not the AFMF feature of AMD's graphics driver.
+Not affiliated with or endorsed by AMD. This is not the AFMF or FSR feature of AMD's graphics driver.
 
 > **Developed heavily with AI.** The code, documentation and benchmarks in this repository were largely produced with
 > AI assistance. Review the code before relying on it.
 
+## Nodes
+
+| Node (category `FidelityFX-Vulkan/...`) | What it does |
+|---|---|
+| **AFMF Frame Interpolation** (`Flow`) | 2x, 3x or 4x frame rate |
+| **FFX Target FPS Converter** (`Flow`) | any higher frame rate, e.g. 24 to 30 fps |
+| **FFX Optical Flow & Motion Mask** (`Flow`) | motion mask and flow colour image |
+| **FFX Scene Cut Detector** (`Flow`) | first frame of each new shot, and the score per transition |
+| **FFX Temporal Deflicker** (`PostFX`) | blends each frame with the motion-compensated previous one where they agree |
+| **FFX CAS / RCAS Sharpen** (`Upscale`) | contrast adaptive sharpening |
+| **FFX FSR1 Spatial Upscale** (`Upscale`) | 1x to 4x, edge-adaptive, with optional RCAS |
+| **FFX Lens FX** (`PostFX`) | film grain, chromatic aberration, vignette |
+| **FFX Depth of Field** (`PostFX`) | bokeh blur from a depth map |
+
+Each node's inputs have tooltips and the node has a description.
+
+## Know before you use it
+- **Frame interpolation is very fast but clearly below RIFE and FILM in quality.** Fast motion and fine repeating
+  detail (railings, spokes) tear. Use it for previews; use RIFE or FILM for final renders.
+- **Optical flow is per 8x8 block** (16x16 in performance mode), so motion masks are blocky, and noisy on flat areas.
+- **FSR 1 is not a learned upscaler.** It is quick and keeps edges clean; do not expect new detail.
+- **Deflicker** only blends areas that already agree, so it softens small shimmer and leaves large brightness jumps.
+- **Depth of Field** wants white = near (as Depth Anything outputs); otherwise set `invert_depth`.
+- **Interpolate one shot at a time**, or use the Target FPS node, which holds frames across detected cuts.
+- VFI and Target FPS process 8-bit RGB; the other effects keep float precision.
+
 ## Requirements
-- Linux, and an AMD GPU with the RADV Vulkan driver. **Tested only on Strix Halo (Radeon 8060S), Ubuntu 24.04, Mesa 25.2.8.**
-- A working ComfyUI (the node uses its `torch` and `numpy`).
+- Linux, and an AMD GPU with the RADV Vulkan driver. **Tested only on Strix Halo (Radeon 8060S), Ubuntu 24.04, Mesa
+  25.2.8.**
+- A working ComfyUI (the nodes use its `torch` and `numpy`).
 - Ubuntu/Debian packages:
 
 ```sh
@@ -26,63 +47,39 @@ sudo apt install git build-essential python3 libvulkan-dev glslang-tools libvulk
 ## Install
 ```sh
 cd ComfyUI/custom_nodes
-git clone https://github.com/spyn/ComfyUI-AFMF-VFI.git
-./ComfyUI-AFMF-VFI/install.sh        # downloads a pinned afmf-linux commit and compiles libafmfnode.so
+git clone https://github.com/spyn/ComfyUI-FidelityFX-Vulkan-Suite.git
+./ComfyUI-FidelityFX-Vulkan-Suite/install.sh    # downloads pinned afmf-linux and FidelityFX SDK, compiles libffxvk.so
 ```
 Restart ComfyUI. Check with `vulkaninfo --summary` that your GPU is listed with driver `radv`.
 
-Docker, and problems such as the node not showing up: [INSTALL_DOCKER.md](INSTALL_DOCKER.md).
+**Updating:** `git pull` does not rebuild the library, so run `install.sh` again afterwards and restart ComfyUI. If you
+have the earlier `ComfyUI-AFMF-VFI` folder, delete it and install as above.
+
+Docker, and problems such as nodes not showing up: [INSTALL_DOCKER.md](INSTALL_DOCKER.md).
 
 ## Use
-The node takes a batch of frames and returns `(N - 1) * multiplier + 1` frames; your original frames stay in place.
+Every node takes and returns ordinary `IMAGE` batches.
 
-- Generated video: `VAE Decode -> AFMF -> Create Video -> Save Video`
-- Existing file: `Load Video -> Get Video Components -> AFMF -> Create Video -> Save Video`
-  ([workflows/video_2x_api.json](workflows/video_2x_api.json))
+- Finish generated video: `VAE Decode -> AFMF -> CAS Sharpen -> Lens FX -> Create Video -> Save Video`
+- Depth of field: `images -> (a depth estimation node) -> depth_map`, then `images + depth_map -> Depth of Field`
+- Existing file: [workflows/video_2x_api.json](workflows/video_2x_api.json),
+  [workflows/video_2x_sharpen_grain_api.json](workflows/video_2x_sharpen_grain_api.json)
 
-**Set `fps` on Create Video to the source frame rate times `multiplier`.** Otherwise you get slow motion.
-Interpolate each shot separately, so nothing is blended across a scene cut.
+**Set `fps` on Create Video to the new rate** (source fps x `multiplier`, or `target_fps`), or you get slow motion.
 
-| Input | Default | Meaning |
-|---|---|---|
-| `multiplier` | 2 | 2, 3 or 4 |
-| `performance_mode` | auto | `quality`, or `performance` (half-resolution flow) |
-| `search_mode` | auto | optical flow search range |
-| `fast_motion_response` | blend | `repeat` avoids ghosting where motion cannot be tracked |
-| `hud_detect` | off | for game overlays |
-| `device_index` | -1 | -1 picks an AMD GPU; set a Vulkan device index to override |
+**Coming from ComfyUI-AFMF-VFI:** the node is now `FFXVK_AFMF_VFI`. There is no alias for the old
+`AfmfOpticalFlowVFI` name, so add the node again in saved workflows. Its output is unchanged.
 
-Frames must be at least 128x128. Processing is 8-bit RGB.
+## Performance
+On Strix Halo, each node handles a 16-frame 512x512 batch in about 16-52 ms. AFMF interpolation is roughly 3-15x
+faster than RIFE 4.26 on ROCm, at clearly lower quality (about 7-13 dB midpoint PSNR behind). Tables and method:
+[docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
-## Findings
-Strix Halo, 2x unless noted, median of 5 runs after a warm-up. RIFE 4.26 and FILM (fp16) are ComfyUI's built-in
-interpolation node on ROCm. Details: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
-
-| Case (input -> output frames) | AFMF | RIFE | FILM |
-|---|---|---|---|
-| 640x640, 13 -> 25 | **57 ms** | 174 ms | 2718 ms |
-| 640x640 4x, 7 -> 25 | **47 ms** | 248 ms | 2489 ms |
-| 832x480, 33 -> 65 | **69 ms** | 810 ms | 7308 ms |
-| 832x480 4x, 33 -> 129 | **88 ms** | 1691 ms | 12975 ms |
-| 1280x720, 17 -> 33 | **71 ms** | 751 ms | 7962 ms |
-
-| Midpoint PSNR (higher is better) | AFMF | RIFE | FILM |
-|---|---|---|---|
-| Synthetic scene, 2x | 37.2 dB | 49.7 dB | 50.3 dB |
-| Synthetic scene, 4x | 32.5 dB | 45.4 dB | 40.1 dB |
-| Real generated clip, held-out frames | 17.2 dB | 24.1 dB | 24.2 dB |
-
-- **Artifacts:** on fast or complex motion AFMF tears dark patches around moving objects (below). None of 36 setting
-  combinations helped (16.8-17.2 dB on the real clip).
-- **Memory:** AFMF 27-265 MB of GPU memory, RIFE 421-683 MB, FILM 5-11 GB.
-- **Readback memory matters:** the first version of the bridge read results from uncached, host-visible memory and was
-  13-60x slower (1859 ms instead of 69 ms for the 832x480 case). `bridge.c` now prefers `HOST_CACHED` memory for the
-  readback buffer; output is bit-identical.
-- **Warm-up:** FidelityFX reports a scene change for its first frames and returns zero motion. The bridge feeds the
-  first frame six times before each batch so that the first gaps are interpolated properly. Do not remove this.
-
-![Withheld real frames against RIFE, FILM and AFMF, 2x zoom](docs/images/holdout_zoom.png)
+## Development
+```sh
+python tests/test_ffxvk_nodes.py        # after install.sh, with ComfyUI's Python
+```
 
 ## Licence
-GPL-3.0-only (see [LICENSE](LICENSE)), following afmf-linux. The build also compiles AMD FidelityFX SDK shaders
-(MIT licence) from the afmf-linux checkout; none of that code is stored in this repository.
+GPL-3.0-only (see [LICENSE](LICENSE)), following afmf-linux. Third-party components:
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -4,11 +4,11 @@ from pathlib import Path
 d = str(Path(__file__).resolve().parent.parent)
 spec = importlib.util.spec_from_file_location("afmfpkg", d + "/__init__.py", submodule_search_locations=[d])
 m = importlib.util.module_from_spec(spec); sys.modules["afmfpkg"] = m; spec.loader.exec_module(m)
-node = m.NODE_CLASS_MAPPINGS["AfmfOpticalFlowVFI"]()
+node = m.NODE_CLASS_MAPPINGS["FFXVK_AFMF_VFI"]()
 torch.manual_seed(0)
 def check(shape, mult, perf="auto", search="auto", fast="blend", hud=False):
     x = torch.rand(shape, device="cuda")
-    (y,) = node.interpolate(x, mult, perf, search, fast, hud, -1)
+    (y,) = node.run(x, mult, perf, search, fast, hud, -1)
     n = (shape[0] - 1) * mult + 1
     assert y.shape == (n,) + shape[1:], y.shape
     assert y.dtype == x.dtype and y.device == x.device
